@@ -61,7 +61,7 @@ class GptHandlerWebSearchTest(unittest.TestCase):
 
 class GptHandlerImageModelTest(unittest.TestCase):
     def test_default_image_model_uses_current_accessible_gpt_image_model(self):
-        self.assertEqual(DEFAULT_IMAGE_MODEL, "gpt-image-1-mini")
+        self.assertEqual(DEFAULT_IMAGE_MODEL, "gpt-image-2.6-flare")
         self.assertTrue(is_image_model(DEFAULT_IMAGE_MODEL))
 
     def test_image_alias_resolves_to_default_image_model(self):
@@ -87,9 +87,10 @@ class GptHandlerImageModelTest(unittest.TestCase):
         handler = GptHandler("#gpt.image draw a tiny robot")
         self.assertTrue(handler.can_handle())
 
-        with patch("handlers.gpt_handler.client.images.generate", return_value=Response()):
+        with patch("handlers.gpt_handler.client.images.generate", return_value=Response()) as generate_mock:
             response = handler.process_message("#gpt.image draw a tiny robot", None)
 
+        generate_mock.assert_called_once_with(model=DEFAULT_IMAGE_MODEL, prompt="draw a tiny robot", n=1)
         self.assertEqual(response, {"message": "Generated image attached.", "attachments": ["abc123"]})
 
     def test_image_generation_session_key_returns_dict(self):

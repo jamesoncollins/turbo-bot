@@ -14,7 +14,7 @@ if key == "":
 client = OpenAI(api_key=key or "missing-openai-api-key")
 
 DEFAULT_MODEL = "gpt-4.1"
-DEFAULT_IMAGE_MODEL = "gpt-image-1-mini"
+DEFAULT_IMAGE_MODEL = "gpt-image-2.6-flare"
 IMAGE_MODEL_PREFIXES = ("chatgpt-image-", "gpt-image-", "dall-e-")
 TOOL_DIR = os.path.join(os.path.dirname(__file__), "..", "tool_functions")
 
@@ -453,18 +453,7 @@ def submit_gpt_image_gen(user_input, session_key=None, model=DEFAULT_IMAGE_MODEL
     if session_key:
         return {"message": "Image generation does not use conversation history.", "attachments": []}
 
-    try:
-        response = client.images.generate(
-            model=model,
-            prompt=user_input,
-            n=1,
-            response_format="b64_json",
-        )
-    except Exception as e:
-        if "Unknown parameter: 'response_format'" in str(e):
-            response = client.images.generate(model=model, prompt=user_input, n=1)
-        else:
-            raise
+    response = client.images.generate(model=model, prompt=user_input, n=1)
 
     image_data = response.data[0]
     image_b64 = getattr(image_data, "b64_json", None)
