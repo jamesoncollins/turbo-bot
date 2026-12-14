@@ -1,21 +1,23 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from handlers.twitter_handler import (
+from handlers.ytdlp_handler import (
     STREAM_CLIP_SECONDS,
-    TwitterHandler,
+    YtDlpHandler,
+    _signal_attachment_max_filesize_mb,
+)
+from utils.ytdlp_utils import (
     _base_ydl_opts,
     _is_live_stream,
     _is_unavailable_stream,
     _pick_best_download_format,
-    _signal_attachment_max_filesize_mb,
     _stream_tail_download_ranges,
     download_video,
 )
 from utils.misc_utils import _mp4_video_bitrate, convert_to_mp4
 
 
-class TwitterHandlerFormatSelectionTest(unittest.TestCase):
+class YtDlpHandlerFormatSelectionTest(unittest.TestCase):
     def test_transcode_bitrate_uses_input_size_when_smaller_than_max(self):
         input_size_bytes = 13 * 1024 * 1024
         duration_seconds = 60
@@ -113,6 +115,9 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
             overwrite_output=True
         )
 
+    def test_node_runtime(self):
+        self.assertEqual(_base_ydl_opts()["js_runtimes"], {"node": {}})
+
     def test_youtube_probe_uses_android_vr_client_for_split_formats(self):
         opts = _base_ydl_opts()
 
@@ -122,11 +127,11 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         )
 
     def test_signal_attachment_limit_defaults_to_normal_bot_target_size(self):
-        with patch.dict("handlers.twitter_handler.os.environ", {}, clear=True):
+        with patch.dict("handlers.ytdlp_handler.os.environ", {}, clear=True):
             self.assertEqual(_signal_attachment_max_filesize_mb(), 60)
 
     def test_signal_attachment_limit_can_be_overridden(self):
-        with patch.dict("handlers.twitter_handler.os.environ", {"YTDLP_SIGNAL_ATTACHMENT_MB": "12"}):
+        with patch.dict("handlers.ytdlp_handler.os.environ", {"YTDLP_SIGNAL_ATTACHMENT_MB": "12"}):
             self.assertEqual(_signal_attachment_max_filesize_mb(), 12)
 
     def test_prefers_largest_compatible_muxed_format_under_limit(self):
@@ -250,9 +255,9 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
 
         self.assertIsNone(_pick_best_download_format(formats, 90))
 
-    @patch("handlers.twitter_handler.BaseHandler.file_to_base64", return_value="encoded")
-    @patch("handlers.twitter_handler.download_video", return_value="video.mp4")
-    @patch("handlers.twitter_handler.yt_dlp.YoutubeDL")
+    @patch("handlers.ytdlp_handler.BaseHandler.file_to_base64", return_value="encoded")
+    @patch("handlers.ytdlp_handler.download_video", return_value="video.mp4")
+    @patch("utils.ytdlp_utils.yt_dlp.YoutubeDL")
     def test_can_handle_reuses_probe_info_for_process_message(
         self, youtube_dl_cls, download_video_mock, _
     ):
@@ -261,7 +266,7 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         ydl.extract_info.return_value = probe_info
         youtube_dl_cls.return_value = ydl
 
-        handler = TwitterHandler("https://example.com/video")
+        handler = YtDlpHandler("https://example.com/video")
 
         self.assertTrue(handler.can_handle())
         response = handler.process_message(None, None)
@@ -275,9 +280,9 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         )
         self.assertEqual(response["attachments"], ["encoded"])
 
-    @patch("handlers.twitter_handler.BaseHandler.file_to_base64", return_value="encoded")
-    @patch("handlers.twitter_handler.download_video", return_value="video.mp4")
-    @patch("handlers.twitter_handler.yt_dlp.YoutubeDL")
+    @patch("handlers.ytdlp_handler.BaseHandler.file_to_base64", return_value="encoded")
+    @patch("handlers.ytdlp_handler.download_video", return_value="video.mp4")
+    @patch("utils.ytdlp_utils.yt_dlp.YoutubeDL")
     def test_live_stream_downloads_one_minute_clip_and_labels_stream(
         self, youtube_dl_cls, download_video_mock, _
     ):
@@ -286,7 +291,7 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         ydl.extract_info.return_value = probe_info
         youtube_dl_cls.return_value = ydl
 
-        handler = TwitterHandler("https://www.youtube.com/watch?v=live")
+        handler = YtDlpHandler("https://www.youtube.com/watch?v=live")
 
         self.assertTrue(handler.can_handle())
         response = handler.process_message(None, None)
@@ -301,15 +306,15 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         self.assertIn("1 minute", response["message"])
         self.assertEqual(response["attachments"], ["encoded"])
 
-    @patch("handlers.twitter_handler.download_video")
-    @patch("handlers.twitter_handler.yt_dlp.YoutubeDL")
+    @patch("handlers.ytdlp_handler.download_video")
+    @patch("utils.ytdlp_utils.yt_dlp.YoutubeDL")
     def test_upcoming_stream_is_not_downloaded(self, youtube_dl_cls, download_video_mock):
         probe_info = {"live_status": "is_upcoming", "formats": []}
         ydl = MagicMock()
         ydl.extract_info.return_value = probe_info
         youtube_dl_cls.return_value = ydl
 
-        handler = TwitterHandler("https://www.youtube.com/watch?v=upcoming")
+        handler = YtDlpHandler("https://www.youtube.com/watch?v=upcoming")
 
         self.assertTrue(handler.can_handle())
         response = handler.process_message(None, None)
@@ -324,7 +329,7 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         self.assertEqual(ranges[0]["start_time"], 65)
         self.assertEqual(ranges[0]["end_time"], 125)
 
-    @patch("handlers.twitter_handler.time.time", return_value=1_000)
+    @patch("utils.ytdlp_utils.time.time", return_value=1_000)
     def test_stream_tail_range_falls_back_to_live_start_timestamp(self, _):
         ranges = list(_stream_tail_download_ranges(60)({"live_start_time": 950}, MagicMock()))
 
@@ -338,10 +343,10 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         self.assertTrue(_is_unavailable_stream({"live_status": "post_live"}))
         self.assertFalse(_is_live_stream({"live_status": "not_live"}))
 
-    @patch("handlers.twitter_handler.os.rename")
-    @patch("handlers.twitter_handler.convert_to_mp4", return_value="downloaded_video.mp4.in")
-    @patch("handlers.twitter_handler.os.listdir", return_value=[])
-    @patch("handlers.twitter_handler.yt_dlp.YoutubeDL")
+    @patch("utils.ytdlp_utils.os.rename")
+    @patch("utils.ytdlp_utils.convert_to_mp4", return_value="downloaded_video.mp4.in")
+    @patch("utils.ytdlp_utils.os.listdir", return_value=[])
+    @patch("utils.ytdlp_utils.yt_dlp.YoutubeDL")
     def test_download_video_applies_stream_range_options(
         self, youtube_dl_cls, _, __, ___
     ):
@@ -363,10 +368,10 @@ class TwitterHandlerFormatSelectionTest(unittest.TestCase):
         self.assertFalse(ydl_opts["force_keyframes_at_cuts"])
         self.assertTrue(callable(ydl_opts["download_ranges"]))
 
-    @patch("handlers.twitter_handler.os.rename")
-    @patch("handlers.twitter_handler.convert_to_mp4", return_value="downloaded_video.mp4.in")
-    @patch("handlers.twitter_handler.os.listdir", return_value=[])
-    @patch("handlers.twitter_handler.yt_dlp.YoutubeDL")
+    @patch("utils.ytdlp_utils.os.rename")
+    @patch("utils.ytdlp_utils.convert_to_mp4", return_value="downloaded_video.mp4.in")
+    @patch("utils.ytdlp_utils.os.listdir", return_value=[])
+    @patch("utils.ytdlp_utils.yt_dlp.YoutubeDL")
     def test_download_video_size_filter_allows_missing_filesize(
         self, youtube_dl_cls, _, __, ___
     ):

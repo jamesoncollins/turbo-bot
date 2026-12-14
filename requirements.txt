@@ -36,6 +36,7 @@ lxml==6.1.1
 matplotlib==3.10.9
 multidict==6.7.1
 multitasking==0.0.13
+nodejs-wheel==24.19.0
 numpy==2.2.6
 openai==2.44.0
 packaging==26.2
@@ -46,7 +47,6 @@ pillow==12.3.0
 platformdirs==4.10.0
 propcache==0.5.2
 pycparser==3.0
-py-mini-racer==0.6.0
 PyYAML==6.0.3
 pydantic==2.13.4
 pydantic_core==2.46.4
@@ -73,4 +73,5 @@ webencodings==0.5.1
 websockets==16.0
 yarl==1.24.2
 yfinance==1.5.1
-yt-dlp==2026.7.1.235203.dev0
+yt-dlp==2026.12.12
+yt-dlp-ejs==0.9.0

@@ -1,6 +1,5 @@
 # handlers/golf_handler.py
 from handlers.hashtag_handler import HashtagHandler
-from handlers.twitter_handler import download_video
 
 class golfHandler(HashtagHandler):
 

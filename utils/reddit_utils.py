@@ -115,7 +115,7 @@ def download_reddit_video(url):
 
 def download_reddit_video_with_ytdlp(url, fname="reddit.mp4"):
     try:
-        from handlers.twitter_handler import download_video
+        from utils.ytdlp_utils import download_video
 
         url = normalize_reddit_url(url) or url
         return download_video(

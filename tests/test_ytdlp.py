@@ -19,7 +19,7 @@ from signalbot.utils import SendMessagesMock, ReceiveMessagesMock
 TEST_VIDEO_ATTACHMENT = "mock-video-attachment"
 
 
-class TwitterHandlerTest(TurboTestCase):
+class YtDlpHandlerTest(TurboTestCase):
     def setUp(self):
         super().setUp()
 
@@ -35,13 +35,13 @@ class TwitterHandlerTest(TurboTestCase):
             ]
         }
 
-        with patch("handlers.twitter_handler.yt_dlp.YoutubeDL") as youtube_dl_cls, \
+        with patch("utils.ytdlp_utils.yt_dlp.YoutubeDL") as youtube_dl_cls, \
                 patch(
-                    "handlers.twitter_handler.download_video",
+                    "handlers.ytdlp_handler.download_video",
                     return_value="downloaded_video.mp4",
                 ) as download_video_mock, \
                 patch(
-                    "handlers.twitter_handler.BaseHandler.file_to_base64",
+                    "handlers.ytdlp_handler.BaseHandler.file_to_base64",
                     return_value=TEST_VIDEO_ATTACHMENT,
                 ):
             ydl = youtube_dl_cls.return_value
