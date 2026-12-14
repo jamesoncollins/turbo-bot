@@ -6,6 +6,8 @@ from utils.ytdlp_utils import (
     _is_unavailable_stream,
     download_video,
     probe_video,
+    trace,
+    trace_stage,
 )
 
 
@@ -50,6 +52,7 @@ class YtDlpHandler(BaseHandler):
             self._probe_download_info(url)
             return True
         except Exception:
+            trace(url, "Probe rejected, can_handle=False")
             self._probe_url = None
             self._probe_info = None
             return False
@@ -59,12 +62,15 @@ class YtDlpHandler(BaseHandler):
         info = self._probe_download_info(url)
 
         if _is_unavailable_stream(info):
+            trace(url, "Stream unavailable, skipping download")
             return {
                 "message": "This looks like a stream, but it is not currently available to download.",
                 "attachments": [],
             }
 
         is_stream = _is_live_stream(info)
+        if is_stream:
+            trace(url, f"Clipping live stream to {STREAM_CLIP_SECONDS}s")
         video_content = download_video(
             url,
             max_filesize_mb=_signal_attachment_max_filesize_mb(),
@@ -72,13 +78,16 @@ class YtDlpHandler(BaseHandler):
             stream_clip_seconds=STREAM_CLIP_SECONDS if is_stream else None,
         )
         if video_content:
+            with trace_stage(url, "Attachment encoding"):
+                encoded = BaseHandler.file_to_base64(video_content)
+            trace(url, f"Attachment ready, base64 size={len(encoded) / 1024**2:.2f} MiB")
             if is_stream:
                 message = "Downloaded up to 1 minute from this stream using yt_dlp."
             else:
                 message = "Downloaded video content using yt_dlp."
             return {
                 "message": message,
-                "attachments": [BaseHandler.file_to_base64(video_content)],
+                "attachments": [encoded],
             }
         return []
 

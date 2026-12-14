@@ -1,5 +1,9 @@
 import os
+import re
 import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import yt_dlp
 
@@ -15,9 +19,63 @@ class FilenameCollectorPP(yt_dlp.postprocessor.common.PostProcessor):
         self.filenames.append(information["filepath"])
         return [], information
 
-def probe_video(url):
-    ydl = yt_dlp.YoutubeDL(_base_ydl_opts())
-    return ydl.extract_info(url, download=False)
+
+def trace(url, message):
+    # Paths, credentials, query strings and fragments can all contain secrets.
+    try:
+        host = urlsplit(url).hostname or "unknown"
+    except ValueError:
+        host = "invalid"
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    print(f"{timestamp} [YTDLP] {host!a} {message}", flush=True)
+
+
+def _label(value):
+    # Format IDs and codec labels come from the remote extractor.
+    text = str(value)
+    return text if re.fullmatch(r"[a-zA-Z0-9_.:+-]{1,80}", text) else "unknown"
+
+
+def _failure_reason(exc):
+    # Extractor exceptions can embed signed URLs, cookies and request headers.
+    text = str(exc).lower()
+    status = re.search(r"http (?:error )?([1-5][0-9]{2})", text)
+    if status:
+        return f"HTTP {status[1]}"
+    for reason in ("login required", "sign in", "unsupported url", "private video",
+                   "video unavailable", "timed out", "rate limit", "proxy error"):
+        if reason in text:
+            return reason
+    return "no safe detail available"
+
+
+@contextmanager
+def trace_stage(url, stage):
+    start = time.monotonic()
+    trace(url, f"{stage} started")
+    try:
+        yield
+    except Exception as exc:
+        trace(url, f"{stage} failed after {time.monotonic() - start:.2f}s: "
+                   f"{type(exc).__name__} ({_failure_reason(exc)})")
+        raise
+    trace(url, f"{stage} complete in {time.monotonic() - start:.2f}s")
+
+
+def probe_video(url, opts=None):
+    with trace_stage(url, "Probe"):
+        ydl = yt_dlp.YoutubeDL(opts or _base_ydl_opts())
+        info = ydl.extract_info(url, download=False)
+        extractor = info.get("extractor_key") or info.get("extractor") or "unknown"
+        trace(url, f"Extractor={_label(extractor)} formats={len(info.get('formats') or [])}")
+        return info
+
+
+def _file_size(path):
+    try:
+        return f"{os.path.getsize(path) / 1024**2:.2f} MiB"
+    except OSError:
+        return "size unknown"
 
 
 def _format_filesize_bytes(fmt, duration=None):
@@ -224,7 +282,7 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
 
     def progress_hook(d):
         if d['status'] == 'finished':
-            print("Download complete. Processing...")
+            trace(url, "Media transfer finished")
 
     def filesize_limiter(info_dict, *args, **kwargs):
         max_max_filesize_mb = 1500
@@ -245,8 +303,7 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
     if stream_clip_seconds:
         base_ydl_opts['live_from_start'] = True
     if info is None:
-        ydl = yt_dlp.YoutubeDL(base_ydl_opts)
-        info = ydl.extract_info(url, download=False)
+        info = probe_video(url, base_ydl_opts)
 
     formats = info.get("formats", [])
     selected_format = _pick_best_download_format(
@@ -264,7 +321,13 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
         }
 
     if selected_format:
-        print(f"Found a format within size limit ({max_filesize_mb} MB). Downloading...")
+        trace(url, f"Selected format={_label(selected_format)} limit={max_filesize_mb} MiB")
+        for fmt in formats:
+            if str(fmt.get("format_id")) in str(selected_format).split("+"):
+                size = _format_filesize_bytes(fmt, info.get("duration"))
+                estimate = f"{size / 1024**2:.2f} MiB" if size else "unknown"
+                trace(url, f"Track height={_label(fmt.get('height'))} video={_label(fmt.get('vcodec'))} "
+                           f"audio={_label(fmt.get('acodec'))} estimated size={estimate}")
         ydl_opts = {
             'format': selected_format,
             'progress_hooks': [progress_hook],
@@ -281,7 +344,7 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
             **stream_range_opts,
         }
     else:
-        print("No suitable format found. Downloading best quality and compressing if needed.")
+        trace(url, f"Using fallback format, target={max_filesize_mb} MiB")
         ydl_opts = {
             'format': 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a][acodec^=mp4a]/best[ext=mp4][vcodec^=avc1][acodec^=mp4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
             'progress_hooks': [progress_hook],
@@ -299,7 +362,7 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
 
     try:
         filename_collector = FilenameCollectorPP()
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        with trace_stage(url, "Download"), yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.add_post_processor(filename_collector)
             meta = ydl.extract_info(url, download=True)
 
@@ -326,11 +389,14 @@ def download_video(url, max_filesize_mb=90, suggested_filename="downloaded_video
     except Exception as e:
         raise ValueError(f"error: {e}")
 
-    print(f"Video file is: {actual_filename}")
-
-    temp_input = actual_filename + ".in"
-    os.rename(actual_filename, temp_input)
-    output_fname = convert_to_mp4(temp_input, actual_filename, max_size_mb=max_filesize_mb, max_resolution=(2000, 2000))
-    os.rename(output_fname, actual_filename)
+    with trace_stage(url, "MP4 preparation"):
+        temp_input = actual_filename + ".in"
+        os.rename(actual_filename, temp_input)
+        output_fname = convert_to_mp4(
+            temp_input, actual_filename, max_size_mb=max_filesize_mb, max_resolution=(2000, 2000)
+        )
+        os.rename(output_fname, actual_filename)
+        action = "No transcoding needed" if output_fname == temp_input else "Transcoded"
+        trace(url, f"{action}, output={_file_size(actual_filename)}")
 
     return actual_filename
