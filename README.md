@@ -62,6 +62,10 @@ This workflow uses:
 
 See [Local Development](docs/LOCAL_DEVELOPMENT.md) for the full WSL workflow and [Testing](docs/TESTING.md) for test notes.
 
+Use Python 3.12. Installing `requirements.txt` provides Node.js 24 through the unofficial `nodejs-wheel` package and installs `yt-dlp-ejs` for YouTube challenges. Rerun `scripts/bootstrap_wsl.sh` for existing WSL environments.
+
+Rebuild and recreate existing bot containers once after the Python 3.12 Dockerfile reaches the Compose build branch. At startup, `setup.sh` installs system packages from `pkglist` and Python packages from `requirements.txt`. After a Git pull or branch switch, `run.sh` installs only the lists that changed before launching the bot again. Installation failures stop the wrapper so Docker can retry at startup. Removing a package from a list does not uninstall it from an existing container.
+
 Some handlers require system packages, especially `ffmpeg`. Docker deployments install packages from `pkglist`, and the WSL bootstrap script installs from the same file.
 
 ## Manual signal-cli reference

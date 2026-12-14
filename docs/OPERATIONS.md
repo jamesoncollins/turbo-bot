@@ -36,9 +36,8 @@ The bot containers use a shell command in `docker-compose.yml` to:
 4. Fetches from origin.
 5. Checks out `GIT_REPO_BRANCH` locally, creating or resetting it against `origin/${GIT_REPO_BRANCH}` as needed.
 6. Resets hard to `origin/${GIT_REPO_BRANCH}`.
-6. Initializes submodules.
-7. Installs Python requirements.
-8. Installs apt packages from `pkglist`.
+7. Initializes submodules.
+8. Runs `scripts/install_dependencies.sh` to install apt packages from `pkglist`, then Python requirements from `requirements.txt`.
 9. Runs `run.sh`.
 
 ## Auto-update flow
@@ -50,9 +49,12 @@ The default loop:
 1. Sleep for `CHECK_INTERVAL` seconds.
 2. Run `git remote update`.
 3. Compare local `@` with upstream `@{u}`.
-4. If different, run `git pull`.
+4. If different, run `git pull --ff-only`. A failed pull leaves the bot running.
 5. Kill the current Python process.
-6. Relaunch `run.py`.
+6. Install packages from each dependency file that changed between commits.
+7. Relaunch `run.py`.
+
+Branch switches use the same dependency check. If installation fails, the wrapper exits so the container restart policy can retry startup. A container restart returns to the configured branch.
 
 If `run.py` exits with a code other than `143`, `run.sh` sets an exit flag and exits.
 

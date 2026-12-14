@@ -3,7 +3,7 @@ import glob
 import os
 import unittest
 
-from handlers.twitter_handler import download_video
+from utils.ytdlp_utils import download_video
 from attachment_output import save_attachment_bytes
 from utils.reddit_utils import download_reddit_video_tryall_b64
 

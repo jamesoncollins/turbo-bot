@@ -1,6 +1,6 @@
 # handlers/numberwang_handler.py
 from handlers.hashtag_handler import HashtagHandler
-from handlers.twitter_handler import download_video
+from utils.ytdlp_utils import download_video
 
 
 class JafarHandler(HashtagHandler):

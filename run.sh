@@ -33,6 +33,17 @@ run_python_script() {
     fi
 }
 
+# Keep an installer available when switching to an older branch.
+installer_revision=$(git rev-parse HEAD) || exit 1
+update_dependencies() {
+    if [[ -f scripts/install_dependencies.sh ]]; then
+        bash scripts/install_dependencies.sh "$1"
+    else
+        (set -o pipefail
+         git show "$installer_revision:scripts/install_dependencies.sh" | bash -s -- "$1")
+    fi
+}
+
 switch_git_branch() {
     REQUESTED_BRANCH="$1"
     git fetch origin > /dev/null 2>&1 || return 1
@@ -71,6 +82,8 @@ handle_branch_request() {
         fi
     fi
 
+    local previous
+    previous=$(git rev-parse HEAD) || exit 1
     echo "Switching repo to branch '$REQUESTED_BRANCH'..."
     if ! switch_git_branch "$REQUESTED_BRANCH"; then
         echo "Failed to switch to branch '$REQUESTED_BRANCH'. Exiting wrapper."
@@ -78,6 +91,7 @@ handle_branch_request() {
         return 1
     fi
 
+    update_dependencies "$previous" || exit 1
     echo "Branch switch complete. Relaunching Python script..."
     run_python_script &
     return 0
@@ -113,10 +127,11 @@ while :; do
 
     if [ "$LOCAL" != "$REMOTE" ]; then
         echo "Updates detected in the GitHub repository. Pulling changes..."
-        git pull > /dev/null 2>&1
+        git pull --ff-only || continue
 
         echo "Relaunching the Python script..."
         kill $(cat "$PYTHON_PID_FILE" 2>/dev/null) 2>/dev/null
+        update_dependencies "$LOCAL" || exit 1
         run_python_script &
     fi
 
