@@ -24,11 +24,5 @@ git reset --hard origin/${GIT_REPO_BRANCH}
 # Initialize and update Git submodules
 git submodule update --init --recursive
 
-# Install Python dependencies
-pip install -r requirements.txt  
-
-# Install system packages from pkglist
-apt -y install $(cat pkglist)  
-
-# Run the main script
-${GIT_REPO_PATH}/run.sh
+bash scripts/install_dependencies.sh || exit 1
+exec ./run.sh

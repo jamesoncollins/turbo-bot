@@ -1,11 +1,5 @@
-FROM ubuntu:22.04
+FROM python:3.12-slim-bookworm
 
-RUN apt-get update && apt-get install -y \
-    python3 python3-pip git ffmpeg 
-
-# Download the requirements.txt from GitHub
-RUN apt-get update && apt-get install -y curl && \
-    curl -o requirements.txt https://raw.githubusercontent.com/jamesoncollins/turbo-bot/refs/heads/main/requirements.txt
-
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Only bootstrap tools belong here. setup.sh installs the checked-out dependencies.
+RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*

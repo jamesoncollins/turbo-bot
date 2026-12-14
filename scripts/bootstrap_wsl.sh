@@ -3,7 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_NAME="${ENV_NAME:-turbo-bot-wsl}"
-PYTHON_VERSION="${PYTHON_VERSION:-3.10}"
+PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 PKGLIST_FILE="${REPO_ROOT}/pkglist"
 REQUIREMENTS_FILE="${REPO_ROOT}/requirements.txt"
 SUBMODULE_PATH="${REPO_ROOT}/signalbot_local"
@@ -92,7 +92,7 @@ else
 fi
 
 if [[ "${#packages[@]}" -gt 0 ]]; then
-    conda_pkgs=()
+    conda_pkgs=("python=${PYTHON_VERSION}")
     apt_pkgs=()
 
     for package in "${packages[@]}"; do
